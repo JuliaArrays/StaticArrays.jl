@@ -12,18 +12,19 @@
 # `eigen!`, `eigvals!`, `svd!`, `svdvals!`: LinearAlgebra has no generic fallback for these
 # (only LAPACK-backed methods for strided matrices), so the MethodError hits mutable and
 # immutable static matrices alike.
-const StaticEigenMatrix = Union{
+# (complex `Symmetric` matrices are excluded: StaticArrays' `eigvals` does not support them)
+const StaticMatrixOrHermSym = Union{
     StaticMatrix,
     LinearAlgebra.RealHermSymComplexHerm{<:Real,<:StaticMatrix}
 }
-@inline LinearAlgebra.eigen!(A::StaticEigenMatrix; kws...) = eigen(A; kws...)
-@inline LinearAlgebra.eigvals!(A::StaticEigenMatrix; kws...) = eigvals(A; kws...)
+@inline LinearAlgebra.eigen!(A::StaticMatrixOrHermSym; kws...) = eigen(A; kws...)
+@inline LinearAlgebra.eigvals!(A::StaticMatrixOrHermSym; kws...) = eigvals(A; kws...)
 @inline LinearAlgebra.svd!(A::StaticMatrix; kws...) = svd(A; kws...)
 @inline LinearAlgebra.svdvals!(A::StaticMatrix) = svdvals(A)
 
 # `lu!`, `qr!`: LinearAlgebra's generic fallbacks already work in place on mutable static
-# matrices (on Julia ≥ 1.7), so we only forward the immutable ones, which they would fail
-# to `setindex!` into.
+# matrices (on recent Julia versions), so we only forward the immutable ones, which they
+# would fail to `setindex!` into.
 # The `pivot` argument is typed with each pivot type that the non-mutating method accepts,
 # rather than left untyped: LinearAlgebra's generic `lu!(::AbstractMatrix, pivot::<type>)`
 # and `qr!(::AbstractMatrix, pivot::<type>)` methods are more specific in `pivot`, so an
