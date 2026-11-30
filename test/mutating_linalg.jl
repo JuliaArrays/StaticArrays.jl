@@ -7,8 +7,7 @@ using StaticArrays, Test, LinearAlgebra
     Sc = @SMatrix [2.0 1.0im; -1.0im 3.0]
 
     @testset "eigen!, eigvals!" begin
-        for A in (S, MMatrix(S), Symmetric(S), Hermitian(S), Hermitian(Sc), transpose(S),
-                  adjoint(S), Diagonal(SVector(2.0, 3.0)), UpperTriangular(S))
+        for A in (S, MMatrix(S), Symmetric(S), Hermitian(S), Hermitian(Sc))
             E = eigen(A)
             E! = eigen!(copy(A))
             @test E!.values == E.values
@@ -21,7 +20,7 @@ using StaticArrays, Test, LinearAlgebra
     end
 
     @testset "svd!, svdvals!" begin
-        for A in (S, MMatrix(S), transpose(S), UpperTriangular(S))
+        for A in (S, MMatrix(S), Sc)
             F = svd(A)
             F! = svd!(copy(A))
             @test F!.U == F.U
@@ -29,10 +28,7 @@ using StaticArrays, Test, LinearAlgebra
             @test F!.Vt == F.Vt
             @test svdvals!(copy(A)) == svdvals(A)
         end
-        # `Symmetric`/`Hermitian` use a dedicated method (avoids an ambiguity)
-        for A in (Symmetric(S), Hermitian(S), Hermitian(Sc))
-            @test svdvals!(copy(A)) == svdvals(A)
-        end
+        @test svd!(copy(S); full = true).U == svd(S; full = true).U
     end
 
     @testset "lu!" begin
@@ -49,9 +45,8 @@ using StaticArrays, Test, LinearAlgebra
                 @test lu!(A, NoPivot()).U == lu(A, NoPivot()).U
             end
         end
-        # mutable static matrices still use LinearAlgebra's in-place algorithm
-        M = MMatrix(S)
-        @test lu!(M).factors === M
+        # mutable static matrices are left to LinearAlgebra's in-place algorithm
+        @test !any(m -> m.module === StaticArrays, methods(lu!, (MMatrix{2,2,Float64,4},)))
     end
 
     @testset "qr!" begin
@@ -65,15 +60,6 @@ using StaticArrays, Test, LinearAlgebra
             @test qr!(S, ColumnNorm()).R == qr(S, ColumnNorm()).R
             @test qr!(S, NoPivot()).R == qr(S, NoPivot()).R
         end
-    end
-
-    @testset "bunchkaufman!" begin
-        for A in (S, Symmetric(S), Hermitian(S), Hermitian(Sc))
-            F = bunchkaufman(A)
-            F! = bunchkaufman!(A)
-            @test F!.D == F.D
-            @test F!.p == F.p
-            @test Matrix(F!) ≈ A
-        end
+        @test !any(m -> m.module === StaticArrays, methods(qr!, (MMatrix{2,2,Float64,4},)))
     end
 end

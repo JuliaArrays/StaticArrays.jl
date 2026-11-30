@@ -2,24 +2,28 @@
 # input as workspace, but are not required to. Generic code calls them to save an
 # allocation, so they must work for static matrices too: forward them to the corresponding
 # non-mutating StaticArrays method.
+#
+# We only forward input types for which StaticArrays implements the non-mutating method
+# itself. For other types (e.g., `UpperTriangular{<:Any,<:SMatrix}`), the non-mutating
+# method is LinearAlgebra's generic one, which copies its input and calls the mutating
+# method on that copy; depending on the Julia version, that copy may be static again, so
+# forwarding would recurse indefinitely.
 
 # `eigen!`, `eigvals!`, `svd!`, `svdvals!`: LinearAlgebra has no generic fallback for these
 # (only LAPACK-backed methods for strided matrices), so the MethodError hits mutable and
 # immutable static matrices alike.
-for (f!, f) in ((:eigen!, :eigen), (:eigvals!, :eigvals), (:svd!, :svd), (:svdvals!, :svdvals))
-    @eval @inline LinearAlgebra.$f!(A::StaticMatrixLike; kws...) = $f(A; kws...)
-end
-# resolve ambiguity with LinearAlgebra's `svdvals!(::RealHermSymComplexHerm)`, which
-# overwrites the eigenvalues of `A` in place and thus fails for immutable `A`
-@inline function LinearAlgebra.svdvals!(
-    A::LinearAlgebra.RealHermSymComplexHerm{<:Real,<:StaticMatrix}
-)
-    svdvals(A)
-end
+const StaticEigenMatrix = Union{
+    StaticMatrix,
+    LinearAlgebra.RealHermSymComplexHerm{<:Real,<:StaticMatrix}
+}
+@inline LinearAlgebra.eigen!(A::StaticEigenMatrix; kws...) = eigen(A; kws...)
+@inline LinearAlgebra.eigvals!(A::StaticEigenMatrix; kws...) = eigvals(A; kws...)
+@inline LinearAlgebra.svd!(A::StaticMatrix; kws...) = svd(A; kws...)
+@inline LinearAlgebra.svdvals!(A::StaticMatrix) = svdvals(A)
 
-# `lu!`, `qr!`, `bunchkaufman!`: LinearAlgebra's generic fallbacks already work in place on
-# mutable static matrices, so we only forward the immutable ones, which they would fail to
-# `setindex!` into.
+# `lu!`, `qr!`: LinearAlgebra's generic fallbacks already work in place on mutable static
+# matrices (on Julia ≥ 1.7), so we only forward the immutable ones, which they would fail
+# to `setindex!` into.
 # The `pivot` argument is typed with each pivot type that the non-mutating method accepts,
 # rather than left untyped: LinearAlgebra's generic `lu!(::AbstractMatrix, pivot::<type>)`
 # and `qr!(::AbstractMatrix, pivot::<type>)` methods are more specific in `pivot`, so an
@@ -45,10 +49,4 @@ let has_strategies = isdefined(LinearAlgebra, :PivotingStrategy)
     for pv in qr_pivots
         @eval @inline LinearAlgebra.qr!(A::SMatrix, pivot::$pv) = qr(A, pivot)
     end
-end
-
-@inline function LinearAlgebra.bunchkaufman!(
-    A::SMatrixOrHermSym, rook::Bool = false; kws...
-)
-    bunchkaufman(A, rook; kws...)
 end
