@@ -72,6 +72,10 @@ end
 
 @generated function SHermitianCompact{N, T, L}(a::Tuple) where {N, T, L}
     _check_hermitian_parameters(Val(N), Val(L))
+    if fieldcount(a) != N * N
+        msg = "expected input tuple of length $(N * N), got length $(fieldcount(a))"
+        return :(throw(DimensionMismatch($msg)))
+    end
     expr = Vector{Expr}(undef, L)
     i = 0
     for col = 1 : N, row = col : N
@@ -95,6 +99,8 @@ end
 
 # disambiguation
 @inline (::Type{SSC})(a::StaticArray{<:Tuple,<:Any,1}) where {SSC <: SHermitianCompact} = SSC(convert(SVector, a))
+# an `SVector` of the wrong length must not be converted to `SVector` again (infinite recursion)
+@inline (::Type{SSC})(a::SVector) where {SSC <: SHermitianCompact} = SSC(convert(lowertriangletype(SSC), a))
 
 @generated function _hermitian_compact_indices(::Val{N}) where N
     # Returns a Tuple{Pair{Int, Bool}} I such that for linear index i,
