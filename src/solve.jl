@@ -5,6 +5,8 @@
 end
 
 @inline function _solve(::Size{(2,2)}, ::Size{(2,)}, a::StaticMatrix{<:Any, <:Any, Ta}, b::StaticVector{<:Any, Tb}) where {Ta, Tb}
+    # Convert as in `det` and `inv`, since the products below can overflow for integers
+    a = convert(similar_type(a, arithmetic_closure(Ta)), a)
     d = det(a)
     T = typeof((one(Ta)*zero(Tb) + one(Ta)*zero(Tb))/d)
     @inbounds return similar_type(b, T)((a[2,2]*b[1] - a[1,2]*b[2])/d,
@@ -12,6 +14,8 @@ end
 end
 
 @inline function _solve(::Size{(3,3)}, ::Size{(3,)}, a::StaticMatrix{<:Any, <:Any, Ta}, b::StaticVector{<:Any, Tb}) where {Ta, Tb}
+    # Convert as in `det` and `inv`, since the products below can overflow for integers
+    a = convert(similar_type(a, arithmetic_closure(Ta)), a)
     d = det(a)
     T = typeof((one(Ta)*zero(Tb) + one(Ta)*zero(Tb))/d)
     @inbounds return similar_type(b, T)(
