@@ -16,6 +16,14 @@ using StaticArrays, ChainRulesCore, ChainRulesTestUtils, JLArrays, LinearAlgebra
         # like FillArrays. Collecting to an Array would cost a copy.
         pvec3 = ProjectTo([1, 2, 3])
         @test pvec3(SA[1, 2, 3]) isa StaticArray
+
+        # Elements that are not numbers use one projector per element (#1378):
+        x = SA[SA[1.0, 2.0], SA[3.0, 4.0]]
+        @test ProjectTo(x)(x) === x
+        @test ProjectTo(x)([[1.0, 2.0], [3.0, 4.0]]) === x
+        y = SA[[1.0, 2.0], [3.0, 4.0]]
+        @test ProjectTo(y)(y) == y
+        @test ProjectTo(y)([[1, 2], [3, 4]]) isa SVector{2, Vector{Float64}}
     end
 
     @testset "Constructor rrules" begin
