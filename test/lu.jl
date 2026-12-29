@@ -119,6 +119,48 @@ end
     end
 end
 
+@testset "LU loop is used for large real matrices only" begin
+    uses_loop(T, M, N) = occursin("__lu_loop",
+        string(only(code_lowered(StaticArrays._lu, Tuple{SMatrix{M,N,T,M*N},Val{true},Bool}))))
+    @test all(uses_loop(Float64, N, N) for N in 11:14)
+    @test all(uses_loop(Float32, N, N) for N in 13:14)
+    @test !uses_loop(Float64, 10, 10)
+    @test !uses_loop(Float32, 12, 12)
+    @test !uses_loop(Float64, 12, 11)
+    @test !uses_loop(Float64, 15, 15)
+    @test !uses_loop(Float16, 14, 14)
+    @test !uses_loop(ComplexF64, 14, 14)
+end
+
+@testset "LU loop matches the recursion ($T, $N×$N, pivot=$pivot)" for T in (Float32, Float64), N in (2, 3, 6), pivot in (true, false)
+    function same(A)
+        loop = StaticArrays.__lu_loop(A, Val(pivot))
+        recursion = StaticArrays.__lu(A, Val(pivot))
+        return typeof(loop) == typeof(recursion) && isequal(loop, recursion)
+    end
+    A = rand(SMatrix{N,N,T})
+    @test same(A)
+    @test same(MMatrix(A))
+    @test same(SizedMatrix{N,N}(Matrix(A)))
+    @test same(round.(3A)) # ties
+    @test same(zero(A))
+    @test same(setindex(A, T(NaN), 1))
+    @test same(setindex(A, T(Inf), N + 1))
+    @test same(hcat(A[:, 1], A[:, SVector{N-1}(1:N-1)])) # singular
+    @test same(nextfloat(zero(T)) * round.(3A)) # the inverse of the pivot is not finite
+end
+
+@testset "LU of larger matrices ($T, $N×$N)" for (T, N) in ((Float64, 11), (Float64, 14), (Float32, 13))
+    A = rand(SMatrix{N,N,T}) + I
+    for B in (A, MMatrix(A))
+        F = @inferred lu(B)
+        @test F.L isa LowerTriangular{T,<:SMatrix}
+        @test F.U isa UpperTriangular{T,<:SMatrix}
+        @test Matrix(F.L) * Matrix(F.U) ≈ Matrix(A)[F.p, :]
+    end
+    @test_throws SingularException lu(zero(A))
+end
+
 @testset "LU method ambiguity" begin
     # Issue #920; just test that methods do not throw an ambiguity error when called
     for A in ((@SMatrix [1.0 2.0; 3.0 4.0]), (@SMatrix [1.0 2.0 3.0; 4.0 5.0 6.0]))
