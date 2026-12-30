@@ -30,6 +30,24 @@ using StaticArrays, Test, LinearAlgebra
 end
 
 
+@testset "Solving integer systems without overflow (#681)" begin
+    # The products of these entries don't fit in the element type
+    @testset "Problem size: $n x $n. Element type: $elty" for n in (2,3),
+            elty in (Int8, UInt8, Int32, UInt32, Int64, UInt64)
+
+        x = 2*floor(elty, sqrt(typemax(elty)))
+        A = elty[i == j ? x + i : i + 2j for i in 1:n, j in 1:n]
+        b = elty[x - i for i in 1:n]
+        B = [b reverse(b)]
+        for (m, v, m2) in ((SMatrix{n,n}, SVector{n}, SMatrix{n,2}), (MMatrix{n,n}, MVector{n}, MMatrix{n,2}))
+            @test @inferred(m(A)\v(b)) ≈ A\b
+            @test @inferred(m(A)\v(float(b))) ≈ A\b
+            @test @inferred(m(A)\m2(B)) ≈ A\B
+            @test transpose(m2(B))/transpose(m(A)) ≈ transpose(B)/transpose(A)
+        end
+    end
+end
+
 @testset "Solving linear system (multiple RHS)" begin
     @testset "Problem size: $n x $n. Matrix type: $m1. Element type: $elty" for n in (1,2,3,4,5,8,15),
             (m1, m2) in ((SMatrix{n,n}, SMatrix{n,2}), (MMatrix{n,n}, MMatrix{n,2})),
