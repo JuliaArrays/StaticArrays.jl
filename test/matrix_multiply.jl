@@ -529,6 +529,34 @@ Base.:*(a::WideInt, b::WideInt) = WideInt(a.x * b.x)
             end
         end
 
+        @testset "mixed element types in chunked multiplication" begin
+            for N in (3, 4, 8)
+                A = SMatrix{N,N}(2.0I)
+                B = SMatrix{N,N}(0.5I)
+                for Bwrap in (Transpose(B), Adjoint(B))
+                    C = zero(MMatrix{N,N,Int})
+                    @test mul!(C, A, Bwrap) == SMatrix{N,N,Int}(I)
+                    @test mul!(C, A, Bwrap, 2, 3) == 5 * SMatrix{N,N,Int}(I)
+                end
+
+                D = SMatrix{N,N}(1.00000004I)
+                C = zero(MMatrix{N,N,Float32})
+                @test mul!(C, D, Transpose(D)) == Float32.(Matrix(D) * Matrix(D))
+
+                Aint = SMatrix{N,N}(3I)
+                Bint = SMatrix{N,N}(16777217I)
+                C = zero(MMatrix{N,N,Float32})
+                @test mul!(C, Aint, Transpose(Bint)) == Float32.(Matrix(Aint) * Matrix(Bint))
+
+                if N >= 4
+                    Awide = SMatrix{N,N}(typemax(Int) * I)
+                    Bwide = SMatrix{N,N}(2I)
+                    Cwide = SizedMatrix{N,N}(zeros(BigInt, N, N))
+                    @test mul!(Cwide, Awide, Transpose(Bwide)) == 2big(typemax(Int)) * SMatrix{N,N,BigInt}(I)
+                end
+            end
+        end
+
         @testset "small elements" begin
             # A single block of 8×20 elements; the accumulators of `Bool` elements are
             # promoted to `Int` by `muladd`
