@@ -599,7 +599,10 @@ end
     #vect_exprs = [:($(Symbol("tmp_$k2")) = partly_unrolled_multiply(A, B[:, $k2])) for k2 = 1:sB[2]]
 
     # Do a custom b[:, k2] to return a SVector (an isbitstype type) rather than a mutable type. Avoids allocation == faster
-    tmp_type = SVector{sb[1], eltype(wrapped_c)}
+    promoted = promote_type(Tb, eltype(wrapped_c))
+    # Converting integers to floating point here can lose precision before multiplication.
+    tmp_eltype = (promoted === Any || (Tb <: Integer && !(promoted <: Integer))) ? Tb : promoted
+    tmp_type = SVector{sb[1], tmp_eltype}
 
     assign_expr = gen_by_access(wrapped_a, wrapped_b) do access_a, access_b
         vect_exprs = [:($(Symbol("tmp_$k2")) = partly_unrolled_multiply($(Size{sa}()), $(Size{(sb[1],)}()),
