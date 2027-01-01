@@ -26,6 +26,10 @@ struct _InitialValue end
 ## map / map! ##
 ################
 
+@inline function map(f, r::SOneTo{N}) where {N}
+    return map(f, SVector{N,Int}(Tuple(r)))
+end
+
 # In 0.6 the three methods below could be replaced with
 # `map(f, as::Union{<:StaticArray,AbstractArray}...)` which included at least one `StaticArray`
 # this is not the case on 0.7 and we instead hope to find a StaticArray in the first two arguments.

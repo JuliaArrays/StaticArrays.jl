@@ -208,5 +208,11 @@
 
         @test @inferred(intersect(SOneTo(2), SOneTo(4))) === SOneTo(2)
         @test @inferred(union(SOneTo(2), SOneTo(4))) === SOneTo(4)
+
+        for n in (0, 1, 3)
+            result = map(i -> i + 1.0, SOneTo(n))
+            @test result isa SVector{n,Float64}
+            @test result == collect(2.0:(n + 1))
+        end
     end
 end
