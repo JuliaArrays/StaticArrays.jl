@@ -147,3 +147,54 @@ using LinearAlgebra: PosDefException
             reshape([chol(m), 0m, 0m, chol(m)], 2, 2)
     end
 end
+
+@testset "cholesky! respects selected triangle" begin
+    for T in (Float32, Float64, Int, ComplexF32, ComplexF64), uplo in (:U, :L)
+        offdiag = T <: Complex ? T(1 + 2im) : T(1)
+        parent = [T(30) offdiag; T(2) T(30)]
+        # Unused triangle differs, so the parent is not Hermitian.
+        @testset "$T $uplo $make" for make in (SMatrix{2,2}, MMatrix{2,2})
+            A = make(parent)
+            H = Hermitian(A, uplo)
+            ref = cholesky(Hermitian(Matrix(A), uplo))
+            C = cholesky!(H)
+            @test issuccess(C)
+            @test C.info == 0
+            @test C.uplo == (uplo == :U ? 'U' : 'L')
+            @test C.U ≈ ref.U
+            @test C.L ≈ ref.L
+            @test C.U' * C.U ≈ Matrix(Hermitian(parent, uplo))
+            @test issuccess(cholesky!(Hermitian(make(parent), uplo); check=false))
+            @test_throws PosDefException cholesky(make(parent))
+            # Julia 1.6 only exposes the bare mutating API for StridedMatrix.
+            if applicable(cholesky!, make(parent))
+                @test_throws PosDefException cholesky!(make(parent))
+            end
+            B = [T(1) T(2); T(3) T(1)]
+            failed = cholesky!(Hermitian(make(B), uplo); check=false)
+            @test !issuccess(failed)
+            @test failed.info == 2
+            @test_throws PosDefException cholesky!(Hermitian(make(B), uplo))
+            if T <: Real
+                S = Symmetric(make(parent), uplo)
+                refS = cholesky(Symmetric(parent, uplo))
+                @test cholesky!(S).U ≈ refS.U
+                @test !issuccess(cholesky!(Symmetric(make(B), uplo); check=false))
+                @test_throws PosDefException cholesky!(Symmetric(make(B), uplo))
+            end
+        end
+    end
+end
+
+@testset "cholesky! ignores unused triangle and imaginary diagonal" for uplo in (:U, :L)
+    A = ComplexF64[30+3im 1+2im; 1-2im 30+4im]
+    expected = cholesky(Hermitian(copy(A), uplo))
+    if uplo == :U
+        A[2,1] = NaN + NaN*im
+    else
+        A[1,2] = NaN + NaN*im
+    end
+    C = cholesky!(Hermitian(MMatrix{2,2}(A), uplo))
+    @test C.U ≈ expected.U
+    @test C.L ≈ expected.L
+end
