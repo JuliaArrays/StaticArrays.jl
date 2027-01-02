@@ -77,8 +77,11 @@ issuccess(F::LU) = _first_zero_on_diagonal(F.U) == 0
         else
             pivot()
         end
+        # From these sizes on, a loop is faster than the recursion of `__lu` and compiles much faster
+        min_loop_size = T === Float64 ? 11 : T === Float32 ? 13 : typemax(Int)
+        _factorize = A <: StaticMatrix && M == N >= min_loop_size ? :__lu_loop : :__lu
         quote
-            L, U, P = __lu(A, $(_pivot))
+            L, U, P = $(_factorize)(A, $(_pivot))
             if check
                 i = _first_zero_on_diagonal(U)
                 i == 0 || throw(SingularException(i))
@@ -196,6 +199,74 @@ function __lu(A::StaticLUMatrix{M,N,T}, ::Val{Pivot}) where {M,N,T,Pivot}
         U = [Ufirst; [zeros(typeof(Urest[:,1])) Urest]]
     end
     return (L, U, p)
+end
+
+# Like `unsafe_load` and `unsafe_store!`, but with the natural alignment of the elements instead of 1
+# (some targets split under-aligned accesses into byte-wise ones). The alignment is `sizeof(T)`, since
+# `Base.datatype_alignment` is not folded with `--check-bounds=no` (see #1375).
+@inline _load(p::Ptr{T}, i::Int) where {T} = Core.Intrinsics.pointerref(p, i, sizeof(T))
+@inline _store!(p::Ptr{T}, x::T, i::Int) where {T} = Core.Intrinsics.pointerset(p, x, i, sizeof(T))
+
+# The same operations in the same order as in `__lu`, in place.
+# `MArray` indexing is avoided because it is slow with `--check-bounds=no` (see #1375).
+function __lu_loop(A::StaticMatrix{N,N,T}, ::Val{Pivot}) where {N,T<:Base.IEEEFloat,Pivot}
+    L = MMatrix{N,N,T}(undef)
+    U = MMatrix{N,N,T}(Tuple(A))
+    p = MVector{N,Int}(ntuple(identity, Val(N)))
+    GC.@preserve L U p begin
+        l, u, q = pointer(L), pointer(U), pointer(p)
+        for k in 1:N-1
+            ck = (k - 1) * N # offset of column `k`
+            if Pivot
+                kp = k
+                amax = abs(_load(u, ck + k))
+                for i in k+1:N
+                    absi = abs(_load(u, ck + i))
+                    if absi > amax
+                        kp = i
+                        amax = absi
+                    end
+                end
+                if kp != k
+                    # Swap rows `k` and `kp`, including the multipliers of the previous columns
+                    for c in 0:N:N*(N-1)
+                        x = _load(u, c + k)
+                        _store!(u, _load(u, c + kp), c + k)
+                        _store!(u, x, c + kp)
+                    end
+                    x = _load(q, k)
+                    _store!(q, _load(q, kp), k)
+                    _store!(q, x, kp)
+                end
+            end
+            # Scale column `k`
+            Akkinv = inv(_load(u, ck + k))
+            if isfinite(Akkinv)
+                for i in k+1:N
+                    _store!(u, _load(u, ck + i) * Akkinv, ck + i)
+                end
+            else
+                for i in k+1:N
+                    _store!(u, zero(T), ck + i)
+                end
+            end
+            # Update the rest
+            for c in k*N:N:N*(N-1)
+                ukj = _load(u, c + k)
+                @simd ivdep for i in k+1:N
+                    _store!(u, _load(u, c + i) - _load(u, ck + i) * ukj, c + i)
+                end
+            end
+        end
+        # Move the multipliers from the lower triangle of `U` to `L`
+        for j in 1:N, i in 1:N
+            ij = (j - 1) * N + i
+            x = _load(u, ij)
+            _store!(l, i > j ? x : T(i == j), ij)
+            _store!(u, i > j ? zero(T) : x, ij)
+        end
+    end
+    return (SMatrix(L), SMatrix(U), SVector(p))
 end
 
 # Create SVector(2,3,...,M)
