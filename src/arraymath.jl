@@ -3,7 +3,12 @@
 @generated function _zeros(::Size{s}, ::Type{SA}) where {s, SA <: StaticArray}
     T = eltype(SA)
     v = [:(zero($T)) for i = 1:prod(s)]
-    if SA <: SArray
+    if SA <: FieldArray
+        return quote
+            @_inline_meta
+            $SA($(v...))
+        end
+    elseif SA <: SArray
         SA = SArray{Tuple{s...}, T, length(s), prod(s)}
     elseif SA <: MArray
         SA = MArray{Tuple{s...}, T, length(s), prod(s)}

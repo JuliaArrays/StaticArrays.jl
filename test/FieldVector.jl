@@ -1,4 +1,18 @@
 @testset "FieldVector" begin
+    @testset "Zero for a single field" begin
+        eval(quote
+            struct SingleField{T} <: FieldVector{1,T}
+                x::T
+            end
+        end)
+
+        for T in (Int, Float32, Float64)
+            v = SingleField(one(T))
+            @test @inferred(zero(v)) === SingleField(zero(T))
+            @test @inferred(zeros(typeof(v))) === SingleField(zero(T))
+        end
+    end
+
     @testset "Immutable Point3D" begin
         eval(quote
             struct Point3D <: FieldVector{3, Float64}
