@@ -9,8 +9,14 @@ end
     C = _cholesky(Size(A), (A.uplo == 'U') ? A.data : A.data', check)
     (A.uplo == 'U') ? C : Cholesky(C.factors', A.uplo, C.info)
 end
-@inline LinearAlgebra._chol!(A::StaticMatrix, ::Type{UpperTriangular}) = (cholesky(A).U, 0)
-@inline LinearAlgebra._chol!(A::StaticMatrix, ::Type{LowerTriangular}) = (cholesky(A).L, 0)
+@inline function LinearAlgebra._chol!(A::StaticMatrix, ::Type{UpperTriangular})
+    C = cholesky(Hermitian(A, :U); check=false)
+    return C.U, C.info
+end
+@inline function LinearAlgebra._chol!(A::StaticMatrix, ::Type{LowerTriangular})
+    C = cholesky(Hermitian(A, :L); check=false)
+    return C.L, C.info
+end
 
 @inline function _chol_failure(A, info, check)
     if check
